@@ -121,6 +121,35 @@ public class MessagesControllerTests
     }
 
     [Fact]
+    public async Task PostMessage_UsesXUserIdHeader_OverBodyAuthorId()
+    {
+        var bodyAuthor = Guid.NewGuid();
+        var headerAuthor = Guid.NewGuid();
+        Message? saved = null;
+        _repository.Setup(r => r.Save(It.IsAny<Message>())).Callback<Message>(m => saved = m).Returns(Task.CompletedTask);
+
+        var result = await _controller.PostMessage(
+            new CreateMessageRequest(Guid.NewGuid(), bodyAuthor, "from gateway"),
+            CancellationToken.None,
+            headerAuthor.ToString());
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+        saved!.AuthorId.Should().Be(headerAuthor);
+    }
+
+    [Fact]
+    public async Task PostMessage_Returns400_WhenXUserIdIsNotAGuid()
+    {
+        var result = await _controller.PostMessage(
+            new CreateMessageRequest(Guid.NewGuid(), Guid.NewGuid(), "hello"),
+            CancellationToken.None,
+            "student-123");
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(400);
+        _calls.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task GetMessage_ReturnsTheStoredMessage()
     {
         var message = Message.Create(Guid.NewGuid(), Guid.NewGuid(), "stored");

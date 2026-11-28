@@ -27,12 +27,18 @@ public class MessagesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> PostMessage(CreateMessageRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> PostMessage(
+        CreateMessageRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "X-UserId")] string? userId = null)
     {
+        if (!TryResolveAuthorId(userId, request.AuthorId, out var authorId, out var authorError))
+            return Fail(StatusCodes.Status400BadRequest, "Invalid message", authorError);
+
         Message message;
         try
         {
-            message = Message.Create(request.ChannelId, request.AuthorId, request.Content);
+            message = Message.Create(request.ChannelId, authorId, request.Content);
         }
         catch (DomainException ex)
         {
@@ -79,6 +85,36 @@ public class MessagesController : ControllerBase
     {
         var message = await _repository.GetById(id);
         return message is null ? NotFound() : Ok(MessageDto.From(message));
+    }
+
+    /// <summary>
+    /// Prefer the gateway-forwarded X-UserId claim over a client-supplied author id.
+    /// Direct calls without the header still use the body field (local/dev and tests).
+    /// </summary>
+    internal static bool TryResolveAuthorId(string? headerUserId, Guid? bodyAuthorId, out Guid authorId, out string error)
+    {
+        if (!string.IsNullOrWhiteSpace(headerUserId))
+        {
+            if (!Guid.TryParse(headerUserId, out authorId) || authorId == Guid.Empty)
+            {
+                error = "X-UserId must be a non-empty GUID (JWT sub claim).";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        if (bodyAuthorId is null || bodyAuthorId == Guid.Empty)
+        {
+            authorId = Guid.Empty;
+            error = "An author id is required (body authorId, or X-UserId from the API gateway).";
+            return false;
+        }
+
+        authorId = bodyAuthorId.Value;
+        error = string.Empty;
+        return true;
     }
 
     private ObjectResult Fail(int status, string title, string detail)

@@ -100,8 +100,12 @@ dotnet test Bizcord.sln --filter 'Category!=Broker'
 
 | Request | Result |
 |---|---|
-| `POST /api/messages` with `{"channelId": guid, "authorId": guid, "content": "text"}` | `201 Created` with the message and a `Location` header, and a `MessagePostedEvent` is published. `400` if the message is invalid (empty content, content over 4000 characters, empty ids). `503` if the message was saved but RabbitMQ could not be reached. |
+| `POST /api/messages` with `{"channelId": guid, "authorId": guid, "content": "text"}` | `201 Created` with the message and a `Location` header, and a `MessagePostedEvent` is published. `400` if the message is invalid (empty content, content over 4000 characters, empty ids). `503` if the message was saved but RabbitMQ could not be reached. When called through the API gateway, prefer omitting `authorId` and let the gateway send `X-UserId` from the JWT `sub` claim. |
 | `GET /api/messages/{id}` | `200` with the message, or `404` |
 | `GET /health` | `200 Healthy` |
 
 Messages are kept in memory, so they are gone when the service restarts.
+
+## API gateway (week 43)
+
+Clients can call Messaging through the standalone Ocelot gateway at `http://localhost:8080` (`POST /messages`, `GET /messages/{id}`). Setup, scopes, and verification steps: [`docs/07-api-gateway.md`](../../docs/07-api-gateway.md).

@@ -12,6 +12,7 @@ Documentation for the Messaging microservice of **Bizcord**, a Discord-like ente
 | 4 | [04-interactions.md](04-interactions.md) | How do services talk? Event catalog, message flow (swimlane) |
 | 5 | [05-messaging-service-design.md](05-messaging-service-design.md) | Class diagram, REST API, test strategy |
 | 6 | [06-work-plan.md](06-work-plan.md) | Swimlane of the weeks, where to find things |
+| 7 | [07-api-gateway.md](07-api-gateway.md) | Week 43: Ocelot routing, JWT scopes, `X-UserId` forwarding |
 
 ## One-picture summary
 

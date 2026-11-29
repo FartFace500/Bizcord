@@ -13,6 +13,7 @@ Documentation for the Messaging microservice of **Bizcord**, a Discord-like ente
 | 5 | [05-messaging-service-design.md](05-messaging-service-design.md) | Class diagram, REST API, test strategy |
 | 6 | [06-work-plan.md](06-work-plan.md) | Swimlane of the weeks, where to find things |
 | 7 | [07-api-gateway.md](07-api-gateway.md) | Week 43: Ocelot routing, JWT scopes, `X-UserId` forwarding |
+| 8 | [08-reliability.md](08-reliability.md) | Week 44: failure points, Channel timeouts/retries/circuit breaker |
 
 ## One-picture summary
 

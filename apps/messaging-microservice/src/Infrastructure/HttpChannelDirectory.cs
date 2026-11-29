@@ -17,8 +17,13 @@ public class HttpChannelDirectory : IChannelDirectory
         {
             response = await _http.GetAsync($"api/channels/{channelId}", cancellationToken);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Covers HttpRequestException, attempt timeouts, retries exhausted, and open circuit breaker.
             throw new ChannelServiceUnavailableException("The channel service could not be reached.", ex);
         }
 

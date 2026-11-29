@@ -75,6 +75,50 @@ public sealed class ChannelCheckServiceTests : IDisposable
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         _factory.MessageClient.Published.Should().BeEmpty();
+        // Standard resilience: 1 attempt + 2 retries against a persistent 500.
+        _channelService.LogEntries.Count(e => e.RequestMessage.Path == $"/api/channels/{channelId}")
+            .Should().Be(3);
+    }
+
+    [Fact]
+    public async Task PostMessage_RetriesTransientChannelFailure_ThenSucceeds()
+    {
+        var channelId = Guid.NewGuid();
+        var path = $"/api/channels/{channelId}";
+
+        _channelService
+            .Given(Request.Create().WithPath(path).UsingGet())
+            .InScenario("channel-flaky")
+            .WillSetStateTo("after-fail")
+            .RespondWith(Response.Create().WithStatusCode(500));
+
+        _channelService
+            .Given(Request.Create().WithPath(path).UsingGet())
+            .InScenario("channel-flaky")
+            .WhenStateIs("after-fail")
+            .RespondWith(Response.Create().WithStatusCode(200));
+
+        var response = await Post(channelId);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        _factory.MessageClient.SinglePublished<MessagePostedEvent>()!.ChannelId.Should().Be(channelId);
+        _channelService.LogEntries.Count(e => e.RequestMessage.Path == path).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task PostMessage_Returns503_WhenChannelServiceExceedsAttemptTimeout()
+    {
+        var channelId = Guid.NewGuid();
+        _channelService
+            .Given(Request.Create().WithPath($"/api/channels/{channelId}").UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithDelay(TimeSpan.FromSeconds(4))); // attempt timeout is 3s
+
+        var response = await Post(channelId);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        _factory.MessageClient.Published.Should().BeEmpty();
     }
 
     [Fact]

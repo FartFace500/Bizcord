@@ -2,6 +2,7 @@ using Bizcord.Messaging.Domain;
 using Bizcord.Messaging.Infrastructure;
 using MessageClient.Configuration;
 using MessageClient.Extension;
+using Microsoft.Extensions.Http.Resilience;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,9 +18,26 @@ builder.Services.AddRabbitMqMessageClient(
 
 builder.Services.AddSingleton<IMessageRepository, InMemoryMessageRepository>();
 
-// The channel check is optional: it is switched on by setting ChannelService:BaseUrl
-// (environment variable ChannelService__BaseUrl). Read lazily so test overrides apply.
-builder.Services.AddHttpClient(nameof(HttpChannelDirectory), client => client.Timeout = TimeSpan.FromSeconds(3));
+// Optional channel check (ChannelService:BaseUrl / ChannelService__BaseUrl).
+// Timeouts, retries and the circuit breaker live on this HttpClient — not in the controller.
+builder.Services.AddHttpClient(nameof(HttpChannelDirectory))
+    .ConfigureHttpClient(client =>
+    {
+        // Let the resilience pipeline own timeouts (avoid fighting HttpClient.Timeout).
+        client.Timeout = Timeout.InfiniteTimeSpan;
+    })
+    .AddStandardResilienceHandler(options =>
+    {
+        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(3);
+        options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(10);
+        options.Retry.MaxRetryAttempts = 2;
+        options.Retry.Delay = TimeSpan.FromMilliseconds(100);
+        options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+        options.CircuitBreaker.FailureRatio = 0.5;
+        options.CircuitBreaker.MinimumThroughput = 5;
+        options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(15);
+    });
+
 builder.Services.AddSingleton<IChannelDirectory>(sp =>
 {
     var baseUrl = sp.GetRequiredService<IConfiguration>()["ChannelService:BaseUrl"];

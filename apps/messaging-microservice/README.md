@@ -109,3 +109,7 @@ Messages are kept in memory, so they are gone when the service restarts.
 ## API gateway (week 43)
 
 Clients can call Messaging through the standalone Ocelot gateway at `http://localhost:8080` (`POST /messages`, `GET /messages/{id}`). Setup, scopes, and verification steps: [`docs/07-api-gateway.md`](../../docs/07-api-gateway.md).
+
+## Reliability (week 44)
+
+When `ChannelService__BaseUrl` is set, Channel lookups use timeout, retry, and circuit-breaker policies (`Microsoft.Extensions.Http.Resilience`). Failure points and how to verify: [`docs/08-reliability.md`](../../docs/08-reliability.md).

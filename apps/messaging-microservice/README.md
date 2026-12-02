@@ -102,6 +102,9 @@ dotnet test Bizcord.sln --filter 'Category!=Broker'
 |---|---|
 | `POST /api/messages` with `{"channelId": guid, "authorId": guid, "content": "text"}` | `201 Created` with the message and a `Location` header, and a `MessagePostedEvent` is published. `400` if the message is invalid (empty content, content over 4000 characters, empty ids). `503` if the message was saved but RabbitMQ could not be reached. When called through the API gateway, prefer omitting `authorId` and let the gateway send `X-UserId` from the JWT `sub` claim. |
 | `GET /api/messages/{id}` | `200` with the message, or `404` |
+| `GET /api/internal/messages/{id}` | East/west: `200` with the message when authorized with JWT role `internal-service`; `401`/`403` otherwise |
+| `POST /api/messages/with-attachment` | Starts the file-attachment saga → `202` + `sagaId`. Optional `simulateFailureAt`: `file` \| `quota` \| `message` \| `channel`. |
+| `GET /api/sagas/file-attachment/{sagaId}` | Saga status (completed/failed flags, optional `messageId`) |
 | `GET /health` | `200 Healthy` |
 
 Messages are kept in memory, so they are gone when the service restarts.
@@ -113,3 +116,15 @@ Clients can call Messaging through the standalone Ocelot gateway at `http://loca
 ## Reliability (week 44)
 
 When `ChannelService__BaseUrl` is set, Channel lookups use timeout, retry, and circuit-breaker policies (`Microsoft.Extensions.Http.Resilience`). Failure points and how to verify: [`docs/08-reliability.md`](../../docs/08-reliability.md).
+
+## Security (week 45)
+
+Internal message reads require JWT role `internal-service`. Compose also starts HashiCorp Vault; Messaging can load `ApiKey` from `secret/messaging` and send it as `X-Api-Key` to Channel. Details: [`docs/09-security.md`](../../docs/09-security.md).
+
+## Saga (week 46)
+
+`POST /api/messages/with-attachment` runs an **orchestrated** file → quota → message → channel saga (simulated collaborators, in-memory saga state, separate saga events). Details: [`docs/10-saga.md`](../../docs/10-saga.md).
+
+## Maintainability (week 47)
+
+Compose runs a **Fluentd** sidecar that reprints Messaging stdout logs. GraphQL (HotChocolate) is at http://localhost:5001/graphql (`message`, `messages`, `postMessage`), sharing `MessageService` with REST. Details: [`docs/11-maintainability.md`](../../docs/11-maintainability.md).

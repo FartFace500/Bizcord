@@ -8,7 +8,12 @@ public class HttpChannelDirectory : IChannelDirectory
 {
     private readonly HttpClient _http;
 
-    public HttpChannelDirectory(HttpClient http) => _http = http;
+    public HttpChannelDirectory(HttpClient http, ChannelClientSecrets? secrets = null)
+    {
+        _http = http;
+        if (!string.IsNullOrWhiteSpace(secrets?.ApiKey))
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Api-Key", secrets.ApiKey);
+    }
 
     public async Task<bool> ExistsAsync(Guid channelId, CancellationToken cancellationToken)
     {

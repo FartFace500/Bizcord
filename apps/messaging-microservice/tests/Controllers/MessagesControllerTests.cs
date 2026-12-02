@@ -9,8 +9,8 @@ using Shared.Contracts.Events;
 namespace Bizcord.Messaging.Tests.Controllers;
 
 /// <summary>
-/// Unit tests of the controller on its own. The repository, message client and channel directory
-/// are Moq mocks, so these tests also verify the interactions (what was called, and in which order).
+/// Unit tests of the REST controller through <see cref="MessageService"/>.
+/// Repository, message client and channel directory are Moq mocks.
 /// </summary>
 public class MessagesControllerTests
 {
@@ -30,7 +30,8 @@ public class MessagesControllerTests
             .Callback(() => _calls.Add("publish"))
             .Returns(Task.CompletedTask);
 
-        _controller = new MessagesController(_repository.Object, _messageClient.Object, _channels.Object, NullLogger<MessagesController>.Instance);
+        var service = new MessageService(_repository.Object, _messageClient.Object, _channels.Object, NullLogger<MessageService>.Instance);
+        _controller = new MessagesController(service);
     }
 
     private static CreateMessageRequest ValidRequest() => new(Guid.NewGuid(), Guid.NewGuid(), "Hello world");

@@ -13,6 +13,31 @@ services:
       retries: 20
       start_period: 10s
 
+  vault:
+    image: hashicorp/vault:1.21.0
+    ports:
+      - "127.0.0.1:8200:8200"
+    volumes:
+      - ./vault/config.hcl:/vault/config/config.hcl:ro
+      - vault-data:/vault/file
+    command: server
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+    cap_add:
+      - IPC_LOCK
+
+  fluentd:
+    image: fluent/fluentd:v1.16-1
+    ports:
+      - "24224:24224"
+      - "24224:24224/udp"
+    volumes:
+      - ./fluentd/fluent.conf:/fluentd/etc/fluent.conf:ro
+      # Teacher-style mount: Docker container JSON logs (Linux VM path on Docker Desktop).
+      - /var/lib/docker/containers:/fluentd/log/containers:ro
+    environment:
+      FLUENTD_CONF: fluent.conf
+
   messaging:
     build:
       context: ../..
@@ -20,8 +45,20 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      vault:
+        condition: service_started
+      fluentd:
+        condition: service_started
     ports:
       - "5001:8080"
+    logging:
+      driver: json-file
     environment:
       RABBITMQ_HOST: rabbitmq
       ASPNETCORE_ENVIRONMENT: Development
+      VAULT_ADDR: http://vault:8200
+      # Set after creating the scoped app token (see docs/09-security.md). Do not commit real tokens.
+      # VAULT_TOKEN: replace-me
+
+volumes:
+  vault-data:

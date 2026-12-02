@@ -32,6 +32,7 @@ Configured in `api-gateway/src/Configuration/ocelot.messaging.json` (the example
 |---|---|---|
 | `POST /messages` | `POST /api/messages` | Bearer + scope `message.write` + `X-UserId` |
 | `GET /messages/{id}` | `GET /api/messages/{id}` | Bearer + scope `message.read` + `X-UserId` |
+| `GET /internal/messages/{id}` | `GET /api/internal/messages/{id}` | Bearer + role `internal-service` (week 45) |
 | `GET /messaging/health` | `GET /health` | none |
 
 ## How to run and verify

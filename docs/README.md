@@ -14,6 +14,9 @@ Documentation for the Messaging microservice of **Bizcord**, a Discord-like ente
 | 6 | [06-work-plan.md](06-work-plan.md) | Swimlane of the weeks, where to find things |
 | 7 | [07-api-gateway.md](07-api-gateway.md) | Week 43: Ocelot routing, JWT scopes, `X-UserId` forwarding |
 | 8 | [08-reliability.md](08-reliability.md) | Week 44: failure points, Channel timeouts/retries/circuit breaker |
+| 9 | [09-security.md](09-security.md) | Week 45: east/west JWT, Vault ApiKey for Channel |
+| 10 | [10-saga.md](10-saga.md) | Week 46: orchestrated file-attachment saga |
+| 11 | [11-maintainability.md](11-maintainability.md) | Week 47: Fluentd sidecar + HotChocolate GraphQL |
 
 ## One-picture summary
 

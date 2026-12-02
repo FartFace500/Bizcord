@@ -157,3 +157,49 @@ public sealed class ChannelCheckDisabledTests : IClassFixture<MessagingApiFactor
         response.StatusCode.Should().Be(HttpStatusCode.Created);
     }
 }
+
+/// <summary>
+/// Proves the Vault-loaded (or config fallback) ApiKey is sent to Channel as X-Api-Key.
+/// </summary>
+public sealed class ChannelApiKeyForwardingTests : IDisposable
+{
+    private readonly WireMockServer _channelService = WireMockServer.Start();
+    private readonly MessagingApiFactory _factory;
+    private readonly HttpClient _client;
+
+    public ChannelApiKeyForwardingTests()
+    {
+        _factory = new MessagingApiFactory
+        {
+            ChannelServiceUrl = _channelService.Url,
+            ChannelServiceApiKey = "classroom-demo-only"
+        };
+        _client = _factory.CreateClient();
+    }
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+        _channelService.Stop();
+    }
+
+    [Fact]
+    public async Task PostMessage_SendsXApiKey_ToChannelService()
+    {
+        var channelId = Guid.NewGuid();
+        _channelService
+            .Given(Request.Create()
+                .WithPath($"/api/channels/{channelId}")
+                .WithHeader("X-Api-Key", "classroom-demo-only")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200));
+
+        var response = await _client.PostAsJsonAsync("/api/messages",
+            new { ChannelId = channelId, AuthorId = Guid.NewGuid(), Content = "Hello" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        _channelService.LogEntries.Should().ContainSingle()
+            .Which.RequestMessage.Headers.Should().ContainKey("X-Api-Key");
+    }
+}

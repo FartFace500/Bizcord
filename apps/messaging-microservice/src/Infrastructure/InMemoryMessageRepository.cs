@@ -15,4 +15,10 @@ public class InMemoryMessageRepository : IMessageRepository
 
     public Task<Message?> GetById(Guid id)
         => Task.FromResult(_messages.TryGetValue(id, out var message) ? message : null);
+
+    public Task<IReadOnlyList<Message>> GetAll()
+        => Task.FromResult<IReadOnlyList<Message>>(_messages.Values.OrderBy(m => m.PostedAt).ToList());
+
+    public Task<bool> Delete(Guid id)
+        => Task.FromResult(_messages.TryRemove(id, out _));
 }

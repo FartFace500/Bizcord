@@ -5,6 +5,7 @@ Event types shared between Bizcord services. This package contains **contracts o
 | Event | Published by | Consumed by |
 |---|---|---|
 | `MessagePostedEvent` | Messaging | Notifications, Presence, Search, Moderation, Analytics, Media, Realtime Gateway |
+| File-attachment **saga** commands/events (`Sagas/FileAttachment/`) | Messaging orchestrator ↔ simulated File/Quota/Channel/Messaging steps | Same process (week 46 lab); not `MessagePostedEvent` |
 
 Rules:
 - Every result event published by a consumer must include the `MessageId` it relates to, so a message can be traced through the system.

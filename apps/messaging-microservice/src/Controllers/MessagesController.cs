@@ -1,7 +1,5 @@
 using Bizcord.Messaging.Domain;
-using MessageClient;
 using Microsoft.AspNetCore.Mvc;
-using Shared.Contracts.Events;
 
 namespace Bizcord.Messaging.Controllers;
 
@@ -9,18 +7,9 @@ namespace Bizcord.Messaging.Controllers;
 [Route("api/messages")]
 public class MessagesController : ControllerBase
 {
-    private readonly IMessageRepository _repository;
-    private readonly IMessageClient _messageClient;
-    private readonly IChannelDirectory _channels;
-    private readonly ILogger<MessagesController> _logger;
+    private readonly MessageService _messages;
 
-    public MessagesController(IMessageRepository repository, IMessageClient messageClient, IChannelDirectory channels, ILogger<MessagesController> logger)
-    {
-        _logger = logger;
-        _repository = repository;
-        _messageClient = messageClient;
-        _channels = channels;
-    }
+    public MessagesController(MessageService messages) => _messages = messages;
 
     [HttpPost]
     [ProducesResponseType<MessageDto>(StatusCodes.Status201Created)]
@@ -35,47 +24,16 @@ public class MessagesController : ControllerBase
         if (!TryResolveAuthorId(userId, request.AuthorId, out var authorId, out var authorError))
             return Fail(StatusCodes.Status400BadRequest, "Invalid message", authorError);
 
-        Message message;
-        try
+        var result = await _messages.PostAsync(request.ChannelId, authorId, request.Content, cancellationToken);
+        return result switch
         {
-            message = Message.Create(request.ChannelId, authorId, request.Content);
-        }
-        catch (DomainException ex)
-        {
-            return Fail(StatusCodes.Status400BadRequest, "Invalid message", ex.Message);
-        }
-
-        try
-        {
-            if (!await _channels.ExistsAsync(message.ChannelId, cancellationToken))
-                return Fail(StatusCodes.Status404NotFound, "Unknown channel", $"Channel {message.ChannelId} does not exist.");
-        }
-        catch (ChannelServiceUnavailableException ex)
-        {
-            return Fail(StatusCodes.Status503ServiceUnavailable, "Channel service unavailable", ex.Message);
-        }
-
-        await _repository.Save(message);
-
-        try
-        {
-            await _messageClient.PublishAsync(new MessagePostedEvent
-            {
-                MessageId = message.Id,
-                ChannelId = message.ChannelId,
-                AuthorId = message.AuthorId,
-                Content = message.Content,
-                PostedAt = message.PostedAt
-            }, cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            _logger.LogError(ex, "Message {MessageId} was saved but MessagePostedEvent could not be published", message.Id);
-            return Fail(StatusCodes.Status503ServiceUnavailable, "Message broker unavailable",
-                $"Message {message.Id} was saved, but other services were not notified because the message broker could not be reached.");
-        }
-
-        return CreatedAtAction(nameof(GetMessage), new { id = message.Id }, MessageDto.From(message));
+            PostMessageSuccess success => CreatedAtAction(nameof(GetMessage), new { id = success.Message.Id }, MessageDto.From(success.Message)),
+            PostMessageInvalid invalid => Fail(StatusCodes.Status400BadRequest, "Invalid message", invalid.Detail),
+            PostMessageUnknownChannel unknown => Fail(StatusCodes.Status404NotFound, "Unknown channel", unknown.Detail),
+            PostMessageChannelUnavailable down => Fail(StatusCodes.Status503ServiceUnavailable, "Channel service unavailable", down.Detail),
+            PostMessageBrokerUnavailable broker => Fail(StatusCodes.Status503ServiceUnavailable, "Message broker unavailable", broker.Detail),
+            _ => Fail(StatusCodes.Status500InternalServerError, "Unexpected result", "Unhandled post result.")
+        };
     }
 
     [HttpGet("{id:guid}")]
@@ -83,7 +41,7 @@ public class MessagesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetMessage(Guid id)
     {
-        var message = await _repository.GetById(id);
+        var message = await _messages.GetById(id);
         return message is null ? NotFound() : Ok(MessageDto.From(message));
     }
 

@@ -1,8 +1,14 @@
+using System.Text;
 using Bizcord.Messaging.Domain;
+using Bizcord.Messaging.GraphQL;
 using Bizcord.Messaging.Infrastructure;
+using Bizcord.Messaging.Saga;
 using MessageClient.Configuration;
 using MessageClient.Extension;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.IdentityModel.Tokens;
+using Shared.Contracts.Sagas.FileAttachment;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +23,60 @@ builder.Services.AddRabbitMqMessageClient(
     new MessageHandlerOptions { SubscriptionPrefix = "messaging" });
 
 builder.Services.AddSingleton<IMessageRepository, InMemoryMessageRepository>();
+builder.Services.AddSingleton<IFileAttachmentSagaStateRepository, InMemoryFileAttachmentSagaStateRepository>();
+builder.Services.AddScoped<MessageService>();
+
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<MessageQueries>()
+    .AddMutationType<MessageMutations>();
+
+
+// File-attachment saga (week 46): orchestrator + simulated File/Quota/Channel collaborators.
+builder.Services.AddMessageHandler<InitiateFileAttachmentSaga, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<TemporaryFileStored, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<TemporaryFileStoreFailed, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<QuotaReserved, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<QuotaRejected, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<AttachmentMessageCreated, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<AttachmentMessageFailed, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<ChannelActivityBumped, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<ChannelActivityBumpFailed, FileAttachmentSagaOrchestrator>();
+builder.Services.AddMessageHandler<StoreTemporaryFile, SimulatedFileSharingHandler>();
+builder.Services.AddMessageHandler<DeleteTemporaryFile, SimulatedFileSharingHandler>();
+builder.Services.AddMessageHandler<ReserveQuota, SimulatedQuotaHandler>();
+builder.Services.AddMessageHandler<ReleaseQuota, SimulatedQuotaHandler>();
+builder.Services.AddMessageHandler<CreateAttachmentMessage, SimulatedMessagingStepHandler>();
+builder.Services.AddMessageHandler<DeleteAttachmentMessage, SimulatedMessagingStepHandler>();
+builder.Services.AddMessageHandler<BumpChannelActivity, SimulatedChannelActivityHandler>();
+builder.Services.AddMessageHandler<RevertChannelActivity, SimulatedChannelActivityHandler>();
+
+// Classroom demo key shared with the local api-gateway clone. Not for real deployments.
+var signingKey = builder.Configuration["AuthenticationProviderKey"]
+    ?? "local-classroom-demo-key-only-change-before-any-real-deployment-2026";
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            NameClaimType = "sub",
+            RoleClaimType = "role",
+            ClockSkew = TimeSpan.Zero
+        };
+    });
+builder.Services.AddAuthorization();
+
+using var startupLoggerFactory = LoggerFactory.Create(b => b.AddConsole());
+var startupLogger = startupLoggerFactory.CreateLogger("VaultApiKeyLoader");
+var channelApiKey = await VaultApiKeyLoader.ResolveApiKeyAsync(builder.Configuration, startupLogger);
+builder.Services.AddSingleton(new ChannelClientSecrets { ApiKey = channelApiKey });
 
 // Optional channel check (ChannelService:BaseUrl / ChannelService__BaseUrl).
 // Timeouts, retries and the circuit breaker live on this HttpClient — not in the controller.
@@ -46,7 +106,8 @@ builder.Services.AddSingleton<IChannelDirectory>(sp =>
 
     var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(HttpChannelDirectory));
     http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
-    return new HttpChannelDirectory(http);
+    var secrets = sp.GetRequiredService<ChannelClientSecrets>();
+    return new HttpChannelDirectory(http, secrets);
 });
 
 var app = builder.Build();
@@ -57,8 +118,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
 app.MapHealthChecks("/health");
+app.MapGraphQL();
 
 app.Run();
 

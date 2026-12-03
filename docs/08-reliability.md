@@ -7,10 +7,9 @@ Failure points in the Messaging service, and the resilience measures applied to 
 | # | Failure point | What goes wrong | Impact |
 |---|---|---|---|
 | 1 | **Channel Management HTTP lookup** (`HttpChannelDirectory`) | Channel service slow, down, or returning 5xx | `POST /api/messages` blocks or fails; no message saved |
-| 2 | **No retries on Channel HTTP** (before this week) | One transient blip fails the whole post | Unnecessary 503s under brief outages |
+| 2 | **No retries on Channel HTTP** | One transient blip fails the whole post | Unnecessary 503s under brief outages |
 | 3 | **RabbitMQ publish after save** | Broker down/slow after the message is in the repository | Message stored locally, but `MessagePostedEvent` never reaches consumers (partial success → `503`) |
 | 4 | **In-memory message store** | Process restart / container recreate | All messages lost |
-| 5 | **Direct calls bypass the gateway** | Clients hit `:5001` without JWT | Auth/identity from week 43 is skipped (deployment/network concern) |
 
 Most critical for day-to-day posting: **(1)** and **(2)** — every post with the channel check enabled depends on Channel. **(3)** is already mitigated with publisher confirms + timeout; a full outbox is left as future work.
 
@@ -59,17 +58,3 @@ Enable the channel check in Docker by setting `ChannelService__BaseUrl` on the m
 3. Start Channel (or stub `200`) and post again → **201**.
 
 Circuit breaker: after several failures in a short window, further posts fail fast for the break duration (~15s) even if Channel recovers mid-break — then normal traffic resumes.
-
-## Files touched
-
-| Location | Change |
-|---|---|
-| `apps/messaging-microservice/src/Messaging.csproj` | Package `Microsoft.Extensions.Http.Resilience` |
-| `apps/messaging-microservice/src/Program.cs` | Standard resilience pipeline on Channel `HttpClient` |
-| `apps/messaging-microservice/src/Infrastructure/HttpChannelDirectory.cs` | Map timeout / circuit-breaker failures to `ChannelServiceUnavailableException` (→ 503) |
-| `apps/messaging-microservice/tests/Service/ChannelCheckServiceTests.cs` | Retry, attempt-count, and timeout simulations |
-| `apps/messaging-microservice/README.md` | Pointer to this page |
-| `docs/08-reliability.md` | This page |
-| `docs/README.md` | Link to doc 08 |
-
-Broker timeout/confirms remain in `packages/MessageClient` (from earlier work); they are part of the reliability story but were not changed this week.

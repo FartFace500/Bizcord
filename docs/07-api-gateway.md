@@ -108,16 +108,3 @@ curl -i -X POST http://localhost:5001/api/messages \
 ## Messaging change for claim forwarding
 
 `MessagesController` prefers `X-UserId` over body `authorId` when the header is present and is a non-empty GUID. Body `authorId` remains for direct/local use and existing tests.
-
-## Files touched
-
-| Location | Change |
-|---|---|
-| `api-gateway/src/Configuration/ocelot.messaging.json` | Messaging routes, scopes, claim headers |
-| `api-gateway/src/Configuration/ocelot.example.json` | Routes cleared (starter stub removed) |
-| `apps/messaging-microservice/src/Controllers/MessagesController.cs` | Resolve author from `X-UserId` |
-| `apps/messaging-microservice/src/Controllers/Dtos.cs` | `AuthorId` optional when header is set |
-| `apps/messaging-microservice/tests/Controllers/MessagesControllerTests.cs` | Header override / invalid header cases |
-| `docs/07-api-gateway.md` | This page |
-
-Next week (44): reliability — failure points and mitigation in Messaging.

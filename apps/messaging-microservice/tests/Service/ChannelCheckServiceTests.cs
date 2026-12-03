@@ -172,7 +172,7 @@ public sealed class ChannelApiKeyForwardingTests : IDisposable
         _factory = new MessagingApiFactory
         {
             ChannelServiceUrl = _channelService.Url,
-            ChannelServiceApiKey = "classroom-demo-only"
+            ChannelServiceApiKey = "bizcord-demo-only"
         };
         _client = _factory.CreateClient();
     }
@@ -191,7 +191,7 @@ public sealed class ChannelApiKeyForwardingTests : IDisposable
         _channelService
             .Given(Request.Create()
                 .WithPath($"/api/channels/{channelId}")
-                .WithHeader("X-Api-Key", "classroom-demo-only")
+                .WithHeader("X-Api-Key", "bizcord-demo-only")
                 .UsingGet())
             .RespondWith(Response.Create().WithStatusCode(200));
 

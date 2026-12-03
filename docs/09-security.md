@@ -12,7 +12,7 @@ East/west JWT protection for service-to-service reads, and HashiCorp Vault for t
 | `GET /api/internal/messages/{id}` (gateway `/internal/messages/{id}`) | Other microservices | JWT Bearer + role `internal-service` on **gateway and Messaging** |
 | `GET /health` | Anyone | none |
 
-Mechanism: **JWT** with claim `role: internal-service`. Messaging validates tokens with the same classroom demo signing key as the local api-gateway faucet (`AuthenticationProviderKey`). That key is for local teaching only.
+Mechanism: **JWT** with claim `role: internal-service`. Messaging validates tokens with the same demo signing key as the local api-gateway faucet (`AuthenticationProviderKey`). That key is for local demo use only.
 
 Protecting the service itself matters because direct calls to `:5001` bypass the gateway.
 
@@ -62,7 +62,7 @@ Vault runs in the **same** Compose file as RabbitMQ and Messaging:
 - UI / API on the host: `http://127.0.0.1:8200`
 - From the Messaging container: `VAULT_ADDR=http://vault:8200`
 
-Same classroom flow as the handout (file storage, TLS off, init/unseal). The difference is integration with your stack instead of a standalone Vault-only folder.
+Same flow as the handout (file storage, TLS off, init/unseal). The difference is integration with this stack instead of a standalone Vault-only folder.
 
 ### Init, secret, and app token (once)
 
@@ -70,15 +70,16 @@ Same classroom flow as the handout (file storage, TLS off, init/unseal). The dif
 docker compose -f apps/messaging-microservice/docker-compose.yml up -d vault
 ```
 
-1. Open http://localhost:8200 — initialize with Key Shares = 3, Threshold = 2. Save root token and unseal keys **outside the repo**.
-2. Unseal with two keys, sign in with the root token.
-3. In a Vault shell:
+1. Open http://localhost:8200 — initialize with Key Shares = 3, Threshold = 2.
+2. Save root token and save 2 keys to unseal **outside the repo**.
+3. Unseal with two keys, sign in with the root token.
+4. In a Vault shell:
 
 ```bash
 docker compose -f apps/messaging-microservice/docker-compose.yml exec vault sh
 vault login
 vault secrets enable -path=secret kv-v2
-vault kv put secret/messaging ApiKey=classroom-demo-only
+vault kv put secret/messaging ApiKey=bizcord-demo-only
 printf 'path "secret/data/messaging" { capabilities = ["read"] }' | vault policy write messaging-read -
 vault token create -policy=messaging-read -no-default-policy -ttl=1h
 exit
@@ -111,21 +112,3 @@ If `VAULT_TOKEN` / `VAULT_ADDR` are missing, it falls back to `ChannelService:Ap
 
 Automated (config fallback, no live Vault): `ChannelApiKeyForwardingTests` asserts the header reaches WireMock.
 
-## Files touched
-
-| Location | Change |
-|---|---|
-| `apps/messaging-microservice/src/Controllers/InternalMessagesController.cs` | East/west GET + `[Authorize(Roles = "internal-service")]` |
-| `apps/messaging-microservice/src/Program.cs` | JWT Bearer auth; Vault ApiKey resolve; wire secrets into Channel client |
-| `apps/messaging-microservice/src/Infrastructure/VaultApiKeyLoader.cs` | KV v2 HTTP read + config fallback |
-| `apps/messaging-microservice/src/Infrastructure/ChannelClientSecrets.cs` | Holds ApiKey |
-| `apps/messaging-microservice/src/Infrastructure/HttpChannelDirectory.cs` | Sends `X-Api-Key` |
-| `apps/messaging-microservice/src/appsettings.Development.json` | Classroom signing key |
-| `apps/messaging-microservice/src/Messaging.csproj` | JwtBearer package |
-| `apps/messaging-microservice/docker-compose.yml` | Vault service + `VAULT_ADDR` |
-| `apps/messaging-microservice/vault/config.hcl` | Vault server config |
-| `api-gateway/.../ocelot.messaging.json` | Internal route + role requirement |
-| `apps/messaging-microservice/tests/...` | Internal auth + ApiKey header tests |
-| `docs/09-security.md` | This page |
-
-Next week (46): saga workflow design and implementation.

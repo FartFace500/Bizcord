@@ -5,10 +5,10 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bizcord.Messaging.Tests.Support;
 
-/// <summary>Builds JWTs with the classroom demo signing key used by Messaging and the local gateway.</summary>
+/// <summary>Builds JWTs with the local Bizcord demo signing key used by Messaging and the local gateway.</summary>
 public static class TestJwt
 {
-    public const string SigningKey = "local-classroom-demo-key-only-change-before-any-real-deployment-2026";
+    public const string SigningKey = "local-bizcord-demo-key-only-change-before-any-real-deployment-2026";
 
     public static string Create(params Claim[] claims)
     {

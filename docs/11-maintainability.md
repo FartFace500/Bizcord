@@ -6,17 +6,16 @@ Logging sidecar (Fluentd) and a GraphQL presentation layer (HotChocolate) on the
 
 ### Idea
 
-Messaging keeps writing normal ASP.NET logs to **stdout**. A **Fluentd** container reads Docker’s JSON log files and reprints them to its own stdout — standing in for a central log system. Shipping stays outside the app code.
+Messaging keeps writing normal ASP.NET logs to **stdout**. Docker’s **fluentd** logging driver ships those lines to a **Fluentd** sidecar (forward protocol on port 24224). Fluentd reprints them to its own stdout — standing in for a central log system. Shipping stays outside the app code.
+
+On Docker Desktop (Windows/Mac), mounting `/var/lib/docker/containers` into Fluentd fails with `Permission denied`, so this stack uses the logging driver instead of tailing JSON log files on disk.
 
 ### Compose
 
 In `apps/messaging-microservice/docker-compose.yml`:
 
-- `messaging.logging.driver: json-file`
-- `fluentd` service with `fluentd/fluent.conf`
-- Volume: `/var/lib/docker/containers` → `/fluentd/log/containers:ro` (teacher-style)
-
-Config (`fluentd/fluent.conf`): `tail` those JSON logs → `<match **> @type stdout`.
+- `messaging.logging.driver: fluentd` → `127.0.0.1:24224`, tag `messaging`, `fluentd-async: true`
+- `fluentd` service with `fluentd/fluent.conf` (forward input → stdout)
 
 ### Verify
 
@@ -26,9 +25,10 @@ docker compose -f apps/messaging-microservice/docker-compose.yml up --build
 docker compose -f apps/messaging-microservice/docker-compose.yml logs fluentd
 ```
 
-You should see Messaging log lines appear in the Fluentd container output.
+Messaging log lines should appear in the Fluentd container output (tag `messaging`).
+Timestamps in Fluentd are **UTC** (e.g. `17:31` UTC ≈ `18:31` local on UTC+1).
+A successful POST/GET writes app lines such as `Posted message …` / `Get message …` — Fluentd only reprints what Messaging writes to stdout.
 
-**Windows / Docker Desktop:** if the containers mount looks empty and Fluentd shows nothing, the Linux VM path may not be exposed the same way — tweak the volume or logging driver later; the design (stdout → sidecar → “central” stdout) stays the same.
 
 ## Task 02 — GraphQL presentation layer
 
@@ -48,7 +48,8 @@ HotChocolate **14.3.4** (works on .NET 8).
 
 1. Start the service (Compose or `dotnet run`).
 2. Open http://localhost:5001/graphql (Nitro / Banana Cake Pop).
-3. Example:
+3. Click **Create Document** and paste "http://localhost:5001/graphql" into **HTTP Endpoint** and leave the other fields empty.
+4. Example to run:
 
 ```graphql
 mutation {
@@ -69,19 +70,3 @@ query {
 
 Automated: `dotnet test --filter FullyQualifiedName~GraphQlMessageTests`.
 
-## Files touched
-
-| Location | Change |
-|---|---|
-| `apps/messaging-microservice/fluentd/fluent.conf` | Tail Docker logs → stdout |
-| `apps/messaging-microservice/docker-compose.yml` | Fluentd sidecar + json-file logging |
-| `apps/messaging-microservice/src/Domain/MessageService.cs` | Shared post/get/list for REST + GraphQL |
-| `apps/messaging-microservice/src/Domain/IMessageRepository.cs` (+ impl) | `GetAll` for demo list |
-| `apps/messaging-microservice/src/Controllers/MessagesController.cs` | Uses `MessageService` |
-| `apps/messaging-microservice/src/GraphQL/` | Queries + mutations |
-| `apps/messaging-microservice/src/Program.cs` | GraphQL server + `MapGraphQL` |
-| `apps/messaging-microservice/src/Messaging.csproj` | HotChocolate.AspNetCore |
-| `apps/messaging-microservice/tests/Api/GraphQlMessageTests.cs` | Post + get + list |
-| `docs/11-maintainability.md` | This page |
-
-Weeks 43–47 for this assignment track are complete on branch `feat/sys-weeks-43-47`.

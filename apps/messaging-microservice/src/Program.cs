@@ -51,9 +51,9 @@ builder.Services.AddMessageHandler<DeleteAttachmentMessage, SimulatedMessagingSt
 builder.Services.AddMessageHandler<BumpChannelActivity, SimulatedChannelActivityHandler>();
 builder.Services.AddMessageHandler<RevertChannelActivity, SimulatedChannelActivityHandler>();
 
-// Classroom demo key shared with the local api-gateway clone. Not for real deployments.
+// Local Bizcord demo key shared with the local api-gateway clone. Not for real deployments.
 var signingKey = builder.Configuration["AuthenticationProviderKey"]
-    ?? "local-classroom-demo-key-only-change-before-any-real-deployment-2026";
+    ?? "local-bizcord-demo-key-only-change-before-any-real-deployment-2026";
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

@@ -33,10 +33,11 @@ services:
       - "24224:24224/udp"
     volumes:
       - ./fluentd/fluent.conf:/fluentd/etc/fluent.conf:ro
-      # Teacher-style mount: Docker container JSON logs (Linux VM path on Docker Desktop).
-      - /var/lib/docker/containers:/fluentd/log/containers:ro
     environment:
       FLUENTD_CONF: fluent.conf
+    # Root so the forward listener can bind; also avoids permission issues if a
+    # docker log mount is re-added later on Linux hosts.
+    user: root
 
   messaging:
     build:
@@ -51,8 +52,14 @@ services:
         condition: service_started
     ports:
       - "5001:8080"
+    # Docker Desktop cannot let Fluentd read /var/lib/docker/containers (Permission denied).
+    # Send container stdout to Fluentd over the published forward port instead.
     logging:
-      driver: json-file
+      driver: fluentd
+      options:
+        fluentd-address: "127.0.0.1:24224"
+        tag: messaging
+        fluentd-async: "true"
     environment:
       RABBITMQ_HOST: rabbitmq
       ASPNETCORE_ENVIRONMENT: Development
